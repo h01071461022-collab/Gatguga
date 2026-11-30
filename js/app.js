@@ -69,6 +69,32 @@ function track(path, title) {
   } catch (err) { /* 무시 */ }
 }
 
+/* 예산 안에서 고를 수 있는 상품이 하나도 없으면, 점수 1위 대신 가장 싼 상품을 보여줘요 */
+function chooseBest(list, alloc) {
+  const priced = list.filter(p => p.price != null);
+  const allOverBudget = priced.length > 0 && priced.every(p => p.price > alloc * 10000);
+  if (allOverBudget) {
+    const cheapest = priced.slice().sort((x, y) => x.price - y.price)[0];
+    return { best: cheapest, rest: list.filter(p => p.id !== cheapest.id), allOverBudget };
+  }
+  return { best: list[0], rest: list.slice(1), allOverBudget };
+}
+
+/* 카테고리 목록의 실제 상품 가격 합계 (고정 비율 추정이 아니라 실제로 뽑힌 상품 가격 기준) */
+function realTotal(cats, a, total) {
+  const split = BUDGET_SPLIT[a.use];
+  let sum = 0, hasUnknown = false;
+  for (const cat of cats) {
+    const list = picksFor(cat.key, a);
+    if (list.length === 0) { hasUnknown = true; continue; }
+    const alloc = Math.round(total * split[cat.budgetKey] / 100);
+    const { best } = chooseBest(list, alloc);
+    if (best.price == null) { hasUnknown = true; continue; }
+    sum += best.price;
+  }
+  return { sum, hasUnknown };
+}
+
 function slotHTML(cat, a, total) {
   const alloc = Math.round(total * BUDGET_SPLIT[a.use][cat.budgetKey] / 100);
   const head = `
@@ -84,15 +110,7 @@ function slotHTML(cat, a, total) {
     </div>`;
   }
 
-  // 예산 안에서 고를 수 있는 상품이 하나도 없으면, 점수 1위 대신 가장 싼 상품을 보여줘요
-  const priced = list.filter(p => p.price != null);
-  const allOverBudget = priced.length > 0 && priced.every(p => p.price > alloc * 10000);
-  let best = list[0];
-  let rest = list.slice(1);
-  if (allOverBudget) {
-    best = priced.slice().sort((x, y) => x.price - y.price)[0];
-    rest = list.filter(p => p.id !== best.id);
-  }
+  const { best, rest, allOverBudget } = chooseBest(list, alloc);
   const over = best.price != null && best.price > alloc * 10000;
   const overText = allOverBudget
     ? `예산보다 ${(best.price - alloc * 10000).toLocaleString("ko-KR")}원 넘어요`
@@ -227,7 +245,6 @@ $("catSortReviews").addEventListener("click", () => { catSortMode = "reviews"; r
 
 function render(a) {
   const total = BUDGET_AMOUNT[a.budget];
-  const split = BUDGET_SPLIT[a.use];
 
   // 1. 머리말
   $("heroTitle").textContent =
@@ -241,16 +258,26 @@ function render(a) {
   const first = CATEGORIES.filter(c => isFirstDay(c, a));
   const later = CATEGORIES.filter(c => !isFirstDay(c, a));
   const bed = bedSize(a);
-  const sumOf = cats => cats.reduce((s, c) => s + Math.round(total * split[c.budgetKey] / 100), 0);
+  const totalWon = total * 10000;
+  const firstReal = realTotal(first, a, total);
+  const laterReal = realTotal(later, a, total);
+  const won = n => n.toLocaleString("ko-KR") + "원";
 
   $("stats").innerHTML = `
     <div class="stat"><div class="label">추천 매트리스</div><div class="value">${bed.value}</div><div class="sub">${bed.sub}</div></div>
     <div class="stat"><div class="label">총예산 (예시)</div><div class="value">${total}만 원</div><div class="sub">${LABELS.budget[a.budget]}</div></div>
-    <div class="stat"><div class="label">첫날 살 것</div><div class="value">${first.length}개</div><div class="sub">약 ${sumOf(first)}만 원</div></div>`;
+    <div class="stat"><div class="label">첫날 살 것</div><div class="value">${first.length}개</div><div class="sub">${won(firstReal.sum)}${firstReal.hasUnknown ? " (일부 조사중)" : ""}</div></div>`;
+
+  // 2-1. 첫날 필요한 것 합계 vs 예산 (맨 위에 크게)
+  const totalOver = firstReal.sum > totalWon;
+  $("budgetTotal").innerHTML = `
+    <div class="budget-total-row">첫날 필요한 것 합계 <b>${won(firstReal.sum)}</b> / 예산 ${won(totalWon)}</div>
+    ${totalOver ? `<div class="budget-total-warn">예산보다 ${won(firstReal.sum - totalWon)} 넘어요</div>` : ""}
+    ${firstReal.hasUnknown ? `<div class="budget-total-note">가격을 아직 모르는 항목은 더하지 않았어요.</div>` : ""}`;
 
   // 3. 세트
-  $("firstSum").textContent = `약 ${sumOf(first)}만 원`;
-  $("laterSum").textContent = `약 ${sumOf(later)}만 원`;
+  $("firstSum").textContent = won(firstReal.sum) + (firstReal.hasUnknown ? " · 일부 조사중" : "");
+  $("laterSum").textContent = won(laterReal.sum) + (laterReal.hasUnknown ? " · 일부 조사중" : "");
   $("firstSlots").innerHTML = first.map(c => slotHTML(c, a, total)).join("");
   $("laterSlots").innerHTML = later.map(c => slotHTML(c, a, total)).join("");
 }
