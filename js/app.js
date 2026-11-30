@@ -55,9 +55,17 @@ function priceText(p) {
   return `${p.price.toLocaleString("ko-KR")}원${note}`;
 }
 
+/* 가격을 확인한 지 30일이 넘었는지 */
+function isStale(iso) {
+  if (!iso) return false;
+  const days = (Date.now() - new Date(iso + "T00:00:00").getTime()) / 86400000;
+  return days > 30;
+}
+
 function priceMetaText(p) {
   if (p.price == null) return "";
-  return `${dateText(p.checkedAt)} 기준 · 실제 가격은 쿠팡에서 확인`;
+  const stale = isStale(p.checkedAt) ? ` <span class="price-stale">· 가격 확인이 오래됐어요</span>` : "";
+  return `${dateText(p.checkedAt)} 기준 · 실제 가격은 쿠팡에서 확인${stale}`;
 }
 
 /* 방문자 숫자 도구(GoatCounter)에 이벤트 기록. 도구가 없거나 막혀 있어도 사이트는 그대로 작동해요 */
