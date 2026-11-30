@@ -84,8 +84,23 @@ function slotHTML(cat, a, total) {
     </div>`;
   }
 
-  const [best, ...rest] = list;
+  // 예산 안에서 고를 수 있는 상품이 하나도 없으면, 점수 1위 대신 가장 싼 상품을 보여줘요
+  const priced = list.filter(p => p.price != null);
+  const allOverBudget = priced.length > 0 && priced.every(p => p.price > alloc * 10000);
+  let best = list[0];
+  let rest = list.slice(1);
+  if (allOverBudget) {
+    best = priced.slice().sort((x, y) => x.price - y.price)[0];
+    rest = list.filter(p => p.id !== best.id);
+  }
   const over = best.price != null && best.price > alloc * 10000;
+  const overText = allOverBudget
+    ? `예산보다 ${(best.price - alloc * 10000).toLocaleString("ko-KR")}원 넘어요`
+    : "배정 예산보다 조금 높아요";
+  const badgeText = allOverBudget ? "예산 안에서 가장 싼 선택" : "나에게 가장 맞음";
+  const becauseText = allOverBudget
+    ? "예산 안에서 고를 수 있는 상품이 없어서, 가장 저렴한 상품을 보여드려요."
+    : `<b>${becauseOf(best, a)}</b> 골랐어요.`;
   const tags = [
     best.folding ? '<span class="tag ok">접이식</span>' : "",
     best.easyMove ? '<span class="tag ok">이사 쉬움</span>' : "",
@@ -112,13 +127,13 @@ function slotHTML(cat, a, total) {
       <div class="pick-top">
         ${thumb}
         <div>
-          <span class="badge">나에게 가장 맞음</span>
+          <span class="badge">${badgeText}</span>
           <h4>${best.name}</h4>
-          <div class="price">${priceText(best)}${over ? ` · <span class="price-warn">배정 예산보다 조금 높아요</span>` : ""}</div>
+          <div class="price">${priceText(best)}${over ? ` · <span class="price-warn">${overText}</span>` : ""}</div>
           ${best.price != null ? `<div class="price-note">${priceMetaText(best)}</div>` : ""}
         </div>
       </div>
-      <p class="because"><b>${becauseOf(best, a)}</b> 골랐어요. ${best.why}</p>
+      <p class="because">${becauseText} ${best.why}</p>
       ${tags ? `<div class="tags">${tags}</div>` : ""}
       ${best.flaw ? `<p class="flaw"><b>알고 사세요:</b> ${best.flaw}</p>` : ""}
       <a class="go ${best.link ? "" : "disabled"}" href="${best.link || "#"}" target="_blank" rel="sponsored noopener">
@@ -128,6 +143,87 @@ function slotHTML(cat, a, total) {
     ${alts ? `<details class="alts"><summary>다른 선택지 ${rest.slice(0, 2).length}개</summary>${alts}</details>` : ""}
   </div>`;
 }
+
+/* ---------- 가구 종류별 상품 목록 페이지 ---------- */
+let currentCatKey = null;
+let catSortMode = "price";
+
+function catCardHTML(p) {
+  const tags = [
+    p.folding ? '<span class="tag ok">접이식</span>' : "",
+    p.easyMove ? '<span class="tag ok">이사 쉬움</span>' : "",
+    ...p.tags.map(t => `<span class="tag">${t}</span>`)
+  ].join("");
+  const thumb = p.image
+    ? `<img class="thumb" src="${p.image}" alt="${p.name}">`
+    : `<div class="thumb">사진</div>`;
+  return `<div class="slot">
+    <div class="pick">
+      <div class="pick-top">
+        ${thumb}
+        <div>
+          <h4>${p.name}</h4>
+          <div class="price">${priceText(p)}</div>
+          ${p.price != null ? `<div class="price-note">${priceMetaText(p)}</div>` : ""}
+        </div>
+      </div>
+      <p class="because">${p.why}</p>
+      ${tags ? `<div class="tags">${tags}</div>` : ""}
+      ${p.flaw ? `<p class="flaw"><b>알고 사세요:</b> ${p.flaw}</p>` : ""}
+      <a class="go ${p.link ? "" : "disabled"}" href="${p.link || "#"}" target="_blank" rel="sponsored noopener">
+        ${p.link ? "쿠팡에서 가격 보기" : "링크 준비 중"}
+      </a>
+    </div>
+  </div>`;
+}
+
+function renderCatPage() {
+  const cat = CATEGORIES.find(c => c.key === currentCatKey);
+  if (!cat) return;
+  $("catTitle").textContent = cat.key;
+  $("catSortPrice").classList.toggle("active", catSortMode === "price");
+  $("catSortReviews").classList.toggle("active", catSortMode === "reviews");
+
+  const list = PRODUCTS.filter(p => p.category === cat.key);
+  if (list.length === 0) {
+    $("catList").innerHTML = `<div class="slot pending">
+      <div class="pick">
+        아직 기준을 통과한 상품이 없어요. 리뷰를 더 확인하는 중이에요.
+        <ul class="cat-tips">${(cat.tips || []).map(t => `<li>${t}</li>`).join("")}</ul>
+      </div>
+    </div>`;
+    return;
+  }
+  const sorted = list.slice().sort((x, y) => {
+    if (catSortMode === "reviews") {
+      return (y.reviews == null ? -1 : y.reviews) - (x.reviews == null ? -1 : x.reviews);
+    }
+    return (x.price == null ? Infinity : x.price) - (y.price == null ? Infinity : y.price);
+  });
+  $("catList").innerHTML = sorted.map(catCardHTML).join("");
+}
+
+function showCatPage(key) {
+  closeMenu();
+  currentCatKey = key;
+  catSortMode = "price";
+  renderCatPage();
+  form.style.display = "none";
+  $("result").classList.remove("show");
+  document.body.classList.remove("has-result");
+  $("catPage").hidden = false;
+  window.scrollTo(0, 0);
+}
+function hideCatPage() {
+  $("catPage").hidden = true;
+  if (!document.body.classList.contains("has-result")) form.style.display = "block";
+}
+
+document.querySelectorAll(".cat-item[data-cat]").forEach(btn => {
+  btn.addEventListener("click", () => showCatPage(btn.dataset.cat));
+});
+$("catSortPrice").addEventListener("click", () => { catSortMode = "price"; renderCatPage(); });
+$("catSortReviews").addEventListener("click", () => { catSortMode = "reviews"; renderCatPage(); });
 
 function render(a) {
   const total = BUDGET_AMOUNT[a.budget];
@@ -161,6 +257,7 @@ function render(a) {
 
 /* ---------- 화면 전환 ---------- */
 function showResult(a) {
+  hideCatPage();
   render(a);
   form.style.display = "none";
   $("result").classList.add("show");
@@ -174,6 +271,7 @@ function showResult(a) {
 }
 
 function showQuiz() {
+  hideCatPage();
   $("result").classList.remove("show");
   document.body.classList.remove("has-result");
   form.style.display = "block";
@@ -303,6 +401,8 @@ setInterval(() => { if (!document.body.classList.contains("has-result")) goSlide
 
 /* ---------- 메뉴, 버튼 이동 ---------- */
 function goTo(where) {
+  closeMenu();
+  hideCatPage();
   if (where === "home") { showQuiz(); window.scrollTo(0, 0); return; }
   if (document.body.classList.contains("has-result") && where !== "how") showQuiz();
   const target = where === "how" ? $("how") : $(where);
@@ -311,6 +411,16 @@ function goTo(where) {
 }
 document.querySelectorAll("[data-go]").forEach(el => {
   el.addEventListener("click", () => goTo(el.dataset.go));
+});
+
+/* ---------- 휴대폰: 상단 메뉴 햄버거 ---------- */
+function closeMenu() {
+  $("menu").classList.remove("open");
+  $("menuToggle").setAttribute("aria-expanded", "false");
+}
+$("menuToggle").addEventListener("click", () => {
+  const open = $("menu").classList.toggle("open");
+  $("menuToggle").setAttribute("aria-expanded", open ? "true" : "false");
 });
 
 /* 상황별 세트 → 바로 결과 */

@@ -201,6 +201,17 @@ footer summary { cursor: pointer; font-weight: 600; color: var(--ink); }
 .menu a { color: var(--ink); text-decoration: none; font-size: .95rem; cursor: pointer; }
 .menu a:hover { color: var(--accent); }
 .nav-cta { background: var(--accent); color: #fff; border: 0; border-radius: 999px; padding: 9px 18px; font-weight: 700; cursor: pointer; }
+.menu-toggle { display: none; background: transparent; border: 1.5px solid var(--line); border-radius: 8px; width: 40px; height: 40px; font-size: 1.1rem; cursor: pointer; color: var(--ink); }
+
+/* 가구 종류별 상품 목록 페이지 */
+.cat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; }
+.cat-head h3 { margin: 0; font-size: 1.3rem; }
+.cat-back { background: transparent; border: 1.5px solid var(--line); border-radius: 999px; padding: 8px 16px; font-weight: 600; cursor: pointer; color: var(--ink); }
+.cat-sort { display: flex; gap: 8px; margin-bottom: 16px; }
+.cat-sort button { flex: 1; padding: 10px; border-radius: 10px; border: 1.5px solid var(--line); background: #fff; font-weight: 600; cursor: pointer; color: var(--muted); }
+.cat-sort button.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.cat-tips { margin: 10px 0 0; padding-left: 20px; }
+.cat-tips li { margin-bottom: 4px; }
 
 .hero-slider { position: relative; height: 480px; overflow: hidden; background: #e9e1d4; }
 .slide { position: absolute; inset: 0; opacity: 0; transition: opacity .6s; display: flex; align-items: flex-end; }
@@ -244,7 +255,15 @@ body.has-result .home, body.has-result .quiz-head { display: none; }
 body.has-result #find { padding-top: 24px; }
 
 @media (max-width: 860px) {
-  .menu { display: none; }
+  .menu-toggle { display: block; }
+  .menu {
+    display: none; position: absolute; top: 64px; left: 0; right: 0;
+    flex-direction: column; gap: 2px; background: #fff; border-bottom: 1px solid var(--line);
+    padding: 10px 20px 14px; box-shadow: 0 8px 16px rgba(43,38,32,.06);
+  }
+  .menu.open { display: flex; }
+  .menu a { padding: 12px 4px; border-bottom: 1px solid var(--line); }
+  .menu a:last-child { border-bottom: 0; }
   .topnav-in { justify-content: space-between; }
   .hero-slider { height: 420px; }
   .slide-text { padding: 0 22px 72px; }
